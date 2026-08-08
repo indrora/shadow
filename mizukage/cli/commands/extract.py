@@ -54,7 +54,7 @@ def extract(
 
         shadow extract photo.lri ./raw_arrays --camera B4 --camera C1
     """
-    lri = shadow.open_lri(file)
+    lri = mizukage.open_lri(file)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -103,7 +103,7 @@ def _filter_cameras(images, camera_names: tuple[str, ...]):
     return [img for img in images if img.camera_id in requested]
 
 
-def _write_metadata_json(lri: shadow.LriFile, out: Path) -> None:
+def _write_metadata_json(lri: mizukage.LriFile, out: Path) -> None:
     meta = lri.metadata
 
     gps_dict = None
