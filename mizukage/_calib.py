@@ -33,7 +33,9 @@ _HOTPIXEL_REC = "hotpixel.rec"
 
 # ── Hot-pixel correction ───────────────────────────────────────────────────────
 
-def load_hot_pixel_map(calib_dir: Path, camera_id: CameraId) -> np.ndarray | None:
+def load_hot_pixel_map(
+    calib_dir: Path, camera_id: CameraId, threshold: int = 255
+) -> np.ndarray | None:
     """Load the hot-pixel bitmap for one camera from a lightcal directory.
 
     Returns a boolean uint8 array of shape (height, width) where 1=hot, or None
@@ -42,6 +44,22 @@ def load_hot_pixel_map(calib_dir: Path, camera_id: CameraId) -> np.ndarray | Non
     When multiple measurements are present for the same camera (e.g. at
     different gain/exposure combinations), the bitmaps are OR-ed together so
     that a pixel hot in any calibration run is treated as hot.
+
+    Each stored map is not a 0/1 mask but a per-pixel *strength* in [0, 255].
+    Treating every non-zero byte as hot (the previous behaviour) flags ~13% of
+    the sensor, which is far too high — most of those are low-strength noise.
+    The strength distribution has a clear plateau: the fraction of pixels at or
+    above the threshold falls steeply through the low bytes and then flattens,
+    e.g. for one AR1335 module::
+
+        >= 1    13.33 %      >= 32    0.32 %
+        >= 8     0.87 %      >= 128   0.19 %
+        >= 16    0.41 %      >= 180   0.177 %  ┐ plateau
+                             >= 255   0.167 %  ┘
+
+    ``threshold`` selects the cut. The default of 255 keeps only full-strength
+    pixels (~0.17 %, a plausible hot-pixel rate); lower it toward ~128 for a
+    more inclusive mask. Pass ``threshold=1`` for the old non-zero behaviour.
     """
     hp_path = calib_dir / _HOTPIXEL_REC
     if not hp_path.exists():
@@ -87,8 +105,9 @@ def load_hot_pixel_map(calib_dir: Path, camera_id: CameraId) -> np.ndarray | Non
                     bitmap = np.frombuffer(bitmap_bytes, dtype=np.uint8).reshape(
                         height, width
                     )
-                    # Normalise: any non-zero byte counts as a hot pixel.
-                    bitmap = (bitmap != 0).astype(np.uint8)
+                    # The map is a per-pixel strength in [0, 255]; threshold it
+                    # rather than treating any non-zero byte as hot (see docstring).
+                    bitmap = (bitmap >= threshold).astype(np.uint8)
                     if combined is None:
                         combined = bitmap
                     else:
